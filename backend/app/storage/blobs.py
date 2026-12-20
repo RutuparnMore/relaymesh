@@ -134,12 +134,20 @@ class S3BlobStore(BlobStore):
 
         self._bucket = settings.s3_bucket
         self._expire_seconds = settings.s3_presign_expire_seconds
+        config_kwargs: dict = {
+            "signature_version": "s3v4",
+            "connect_timeout": 3,
+            "read_timeout": 10,
+        }
+        if settings.s3_endpoint_url:
+            # Required for Supabase Storage S3 and MinIO path-style endpoints.
+            config_kwargs["s3"] = {"addressing_style": "path"}
         client_kwargs = {
             "service_name": "s3",
             "region_name": settings.s3_region,
             "aws_access_key_id": settings.s3_access_key,
             "aws_secret_access_key": settings.s3_secret_key,
-            "config": Config(signature_version="s3v4", connect_timeout=3, read_timeout=10),
+            "config": Config(**config_kwargs),
         }
         if settings.s3_endpoint_url:
             client_kwargs["endpoint_url"] = settings.s3_endpoint_url

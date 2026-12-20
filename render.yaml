@@ -24,7 +24,7 @@ services:
       - key: STATIC_FRONTEND_DIR
         value: /app/static
       - key: S3_REGION
-        value: auto
+        sync: false
       - key: USER_JWT_SECRET
         generateValue: true
       - key: USER_MFA_ENCRYPTION_KEY
