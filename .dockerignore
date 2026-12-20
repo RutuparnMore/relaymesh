@@ -1,0 +1,13 @@
+.git
+.env
+backend/.env
+backend/.venv
+backend/.pytest_cache
+backend/data
+frontend/node_modules
+frontend/dist
+infra/nginx/certs/*.key
+infra/nginx/certs/*.crt
+**/__pycache__
+**/*.pyc
+*.md

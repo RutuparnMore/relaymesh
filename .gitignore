@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+node_modules/
+dist/
+.env
+backend/.env
+backend/data/
+infra/nginx/certs/*.key
+infra/nginx/certs/*.crt

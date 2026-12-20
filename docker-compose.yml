@@ -1,0 +1,108 @@
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  mongo-init:
+    image: mongo:8.0
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - ./infra/mongo/init-rs.sh:/init-rs.sh:ro
+    entrypoint: ["bash", "/init-rs.sh"]
+    restart: "no"
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin-change-me}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ./backend
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DEV_FALLBACKS_ENABLED: "false"
+      CORS_ORIGINS: https://localhost
+      USER_JWT_SECRET: ${USER_JWT_SECRET}
+      USER_MFA_ENCRYPTION_KEY: ${USER_MFA_ENCRYPTION_KEY}
+      USER_COOKIE_SECURE: "true"
+      JWT_EXPIRE_MINUTES: "15"
+      OBSERVER_JWT_SECRET: ${OBSERVER_JWT_SECRET}
+      OBSERVER_MFA_ENCRYPTION_KEY: ${OBSERVER_MFA_ENCRYPTION_KEY}
+      OBSERVER_COOKIE_SECURE: "true"
+      OBSERVER_JWT_EXPIRE_MINUTES: "15"
+      ADMIN_SIGNUP_CODE: ${ADMIN_SIGNUP_CODE:-}
+      EMPLOYEE_SIGNUP_CODE: ${EMPLOYEE_SIGNUP_CODE:-}
+      LOCAL_FILE_SIGNING_SECRET: ${LOCAL_FILE_SIGNING_SECRET}
+      MONGODB_URI: mongodb://mongo:27017/?replicaSet=rs0
+      MONGODB_DB_NAME: cross_team_observer
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-https://localhost/s3}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin-change-me}
+      S3_BUCKET: ${S3_BUCKET:-proof-artifacts}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@acme.internal}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
+      SEED_OBSERVER_NAME: ${SEED_OBSERVER_NAME:-observer@acme.internal}
+      SEED_OBSERVER_PASSWORD: ${SEED_OBSERVER_PASSWORD:-}
+    deploy:
+      replicas: 2
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - backend
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - backend
+      - frontend
+      - minio
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/nginx/certs:/etc/nginx/certs:ro
+
+volumes:
+  mongo_data:
+  minio_data:
